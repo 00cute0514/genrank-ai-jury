@@ -119,6 +119,29 @@ describe("목록과 검색", () => {
     expect(l.week).toBe("2026-12-13");
   });
 
+  it("상위 롤업 분류에 leaders 집계가 들어 있어도 하위 분류가 있으면 목록에서 뺀다", async () => {
+    const rollupUpstream: Upstream = {
+      mode: "live",
+      quota: () => demo.quota(),
+      async get<T>(path: string, query: Query): Promise<UpstreamResult<T>> {
+        const res = await demo.get<T>(path, query);
+        if (!res.ok || path !== "/categories") return res;
+        const cloned = structuredClone(res.data) as {
+          categories: Array<{ key: string; brands: number; questions: number; leaders: unknown[] }>;
+        };
+        const leaf = cloned.categories.find((c) => c.key === "demo-chicken")!;
+        const parent = cloned.categories.find((c) => c.key === "demo-food")!;
+        parent.brands = 120;
+        parent.questions = 40;
+        parent.leaders = leaf.leaders;
+        return { ...res, data: cloned as T };
+      },
+    };
+    const l = await listCategories(rollupUpstream);
+    expect(l.categories.some((c) => c.key === "demo-food")).toBe(false);
+    expect(l.categories.some((c) => c.key === "demo-chicken")).toBe(true);
+  });
+
   it("후보 목록은 이번 주 순위와 지난주 순위를 준다", async () => {
     const l = await listCandidates(demo, "demo-chicken");
     expect(l.candidates[0]).toMatchObject({ name: "바삭마루", rank: 1 });

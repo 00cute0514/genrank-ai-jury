@@ -57,8 +57,17 @@ function must<T>(r: UpstreamResult<T>): { data: T; origin: DataMode; fetchedAt: 
 export async function listCategories(up: Upstream): Promise<CategoryList> {
   const r = must(await up.get<CategoriesResponse>("/categories", { language: LANG, limit: 1000 }));
   const nameByKey = new Map(r.data.categories.map((c) => [c.key, c.name_ko ?? c.name_en]));
+  const parentKeys = new Set(
+    r.data.categories.map((c) => c.parent_key).filter((k): k is string => Boolean(k)),
+  );
   const categories = r.data.categories
-    .filter((c) => c.brands >= MIN_CANDIDATES && c.leaders.length >= MIN_CANDIDATES)
+    .filter(
+      (c) =>
+        !parentKeys.has(c.key) &&
+        c.questions > 0 &&
+        c.brands >= MIN_CANDIDATES &&
+        c.leaders.length >= MIN_CANDIDATES,
+    )
     .map((c) => ({
       key: c.key,
       name: c.name_ko ?? c.name_en,
